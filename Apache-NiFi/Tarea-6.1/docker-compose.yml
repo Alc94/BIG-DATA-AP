@@ -1,0 +1,57 @@
+services:
+  # ----------------------------------------------------------------------
+  # Apache NiFi 2.6.0
+  # ----------------------------------------------------------------------
+  nifi:
+    image: apache/nifi:2.6.0
+    container_name: nifi
+    hostname: nifi
+    ports:
+      - "8443:8443"                       # interfaz web HTTPS
+    environment:
+      NIFI_WEB_HTTPS_PORT: 8443
+      NIFI_WEB_PROXY_HOST: localhost:8443
+      # Credenciales FIJAS (en vez de las autogeneradas de los logs).
+      # La contraseña debe tener 12 caracteres como mínimo.
+      SINGLE_USER_CREDENTIALS_USERNAME: admin
+      SINGLE_USER_CREDENTIALS_PASSWORD: nifiBigData2026
+    volumes:
+      # El driver JDBC vive en el PC y se monta en el contenedor.
+      # Así no hace falta 'docker cp' ni reiniciar NiFi.
+      - ./nifi/jdbc:/opt/nifi/nifi-current/jdbc
+    networks:
+      - bigdata
+    depends_on:
+      postgres-nifi:
+        condition: service_healthy
+
+  # ----------------------------------------------------------------------
+  # PostgreSQL 17 (base de datos destino)
+  # ----------------------------------------------------------------------
+  postgres-nifi:
+    image: postgres:17
+    container_name: postgres-nifi
+    environment:
+      POSTGRES_USER: nifi_user
+      POSTGRES_PASSWORD: nifi_pass
+      POSTGRES_DB: nifi_db
+    ports:
+      - "5433:5432"                       # 5433 en el PC -> 5432 dentro
+    volumes:
+      - postgres_nifi_data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - bigdata
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nifi_user -d nifi_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_nifi_data:
+
+networks:
+  bigdata:
+    name: bigdata
+    external: true

@@ -1,0 +1,10 @@
+Coloca aqui el driver JDBC de PostgreSQL antes de hacer 'docker compose up -d':
+
+    postgresql-42.7.14.jar
+
+Descarga (cualquiera de las dos):
+    https://jdbc.postgresql.org/download/postgresql-42.7.14.jar
+    https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.14/postgresql-42.7.14.jar
+
+En NiFi, el Controller Service DBCPConnectionPool apuntara a:
+    /opt/nifi/nifi-current/jdbc/postgresql-42.7.14.jar

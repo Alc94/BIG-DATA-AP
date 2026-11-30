@@ -1,0 +1,69 @@
+docker network create bigdata 
+-> Crea una red virtual donde permite conectar y aislar contenedores Docker con redes externas
+
+
+docker run -d --name hbase --hostname hbase --network bigdata -p 16000:16000 -p 16010:16010 -p 16020:16020 -p 16030:16030 -p 2181:2181 harisekhon/hbase:2.1 
+-> Levanta el contenedor de Hbase y lo engloba en la red virtual creada en el comando anterior, cuyos puertos son mapeados del contenedor a mi máquina local (host). Y por último, se descarga la imagen con la versión exacta de Hbase.
+
+
+docker run -d --name neo4j --network bigdata -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/password -e NEO4J_PLUGINS='["apoc"]' -e NEO4J_apoc_export_file_enabled=true -e NEO4J_apoc_import_file_enabled=true neo4j:5 
+-> Levanta el contenedor de Neo4J, lo engloba en la red virtual de bigdata y sus puertos correspondientes son dos. Se configura las variables de entorno: las credenciales de acceso mediante contraseña, instalación de un plugin en concreto, permisos para importar y exportar archivos y por último, descarga de la imagen de Neo4J.
+
+
+docker run -d --name nifi --network bigdata -p 8443:8443 -e NIFI_WEB_HTTPS_PORT=8443 -e NIFI_WEB_PROXY_HOST=localhost:8443 -e HADOOP_CONF_DIR=/opt/nifi/hadoop-conf -v $(pwd)/nifi/hadoop-conf:/opt/nifi/hadoop-conf:ro apache/nifi:2.6.0
+-> Levanta el contenedor de Apache NiFi, lo engloba en la red virtual de bigdata y su puerto es el 8443. Se asigna a dicho puerto la interfaz web y se configura las siguientes variables de entorno, sinceramente no se el significado de lo que realiza. Por último, se descarga la imagen.
+
+
+docker logs -f nifi | egrep -i "generated|credentials|single-user|username|password" 
+-> Comando que crea las credenciales nombre de usuario y contraseña para NiFi.
+
+
+docker exec -it -u root nifi bash -c '
+  cd /opt/nifi/nifi-current/lib && \
+  curl -fsSLO https://repo1.maven.org/maven2/org/apache/nifi/nifi-graph-nar/2.6.0/nifi-graph-nar-2.6.0.nar && \
+  curl -fsSLO https://repo1.maven.org/maven2/org/apache/nifi/nifi-neo4j-cypher-service-nar/2.6.0/nifi-neo4j-cypher-service-nar-2.6.0.nar && \
+  curl -fsSLO https://repo1.maven.org/maven2/org/apache/nifi/nifi-graph-client-service-api-nar/2.6.0/nifi-graph-client-service-api-nar-2.6.0.nar && \
+  chown nifi:nifi nifi-graph-*.nar nifi-neo4j-*.nar
+'
+-> Docker ejecuta, con derechos de administrador, la instalación de los componentes necesarios para Neo4J, instándolo en una ruta concreta. El último comando no sé realmente su función y significado.
+
+
+docker restart nifi
+-> Reinicia NiFi para que ésta reconozca las nuevas instalaciones de Neo4J.
+
+
+docker cp hive2:/opt/hadoop/etc/hadoop/core-site.xml ./nifi/hadoop-conf/core-site.xml
+docker cp hive2:/opt/hadoop/etc/hadoop/hdfs-site.xml ./nifi/hadoop-conf/hdfs-site.xml
+-> Se copia, hacia los contenedores de NiFi, los archivos de configuración que se encuentra en Hive.
+
+
+docker exec -it hive2 bash -lc "
+  hdfs dfs -mkdir -p /user/nifi && \
+  hdfs dfs -chown -R nifi /user/nifi
+"
+-> Docker ejecuta la terminal de Hive en su contenedor para crear un directorio.
+
+
+docker exec -it -u root nifi bash -c '
+  cd /opt/nifi/nifi-current/lib && \
+  VER=2.6.0 && \
+  BASE=https://repo1.maven.org/maven2/org/apache/nifi && \
+  curl -fsSLO $BASE/nifi-hadoop-libraries-nar/$VER/nifi-hadoop-libraries-nar-$VER.nar && \
+  curl -fsSLO $BASE/nifi-hadoop-nar/$VER/nifi-hadoop-nar-$VER.nar && \
+  curl -fsSLO $BASE/nifi-hbase_2-client-service-nar/$VER/nifi-hbase_2-client-service-nar-$VER.nar && \
+  curl -fsSLO $BASE/nifi-hbase-nar/$VER/nifi-hbase-nar-$VER.nar && \
+  chown nifi:nifi nifi-hadoop-*.nar nifi-hbase*.nar
+'
+-> Docker ejecuta, con permisos de root, las distintas descargas de los componentes necesarios para NiFi, siendo la descarga realizada en la ruta señalada en la segunda línea del comando.
+
+
+docker rm -f nifi neo4j hbase
+-> Docker borra por completo los contenedores pero daría un error ya que primero hay que hacer un docker stop.
+
+
+rm -rf ./nifi
+-> Borra el directorio de NiFi
+
+
+docker compose up -d
+-> Levanta el o los contenedores mediante el archivo docker-compose.yml
